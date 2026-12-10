@@ -1,4 +1,6 @@
-<img src="docs/logo.png" alt="gentooinstall logo" width="96">
+<p align="center">
+  <img src="docs/logo.png" alt="gentooinstall logo" width="176">
+</p>
 
 # gentooinstall
 
