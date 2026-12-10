@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="gentooinstall logo" width="96">
+
 # gentooinstall
 
 > **Note:** an unofficial project, not part of Gentoo, written with an AI coding assistant. [How it was made](HOW-IT-WAS-MADE.md)
