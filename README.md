@@ -4,41 +4,45 @@
 
 A guided installer for Gentoo Linux, like Arch's `archinstall`. You answer a few questions in a menu, and it installs Gentoo the way the [AMD64 Handbook](https://wiki.gentoo.org/wiki/Handbook:AMD64) does, using prebuilt packages wherever it can.
 
-![The installer's menus: the keys, sections still needing an answer, installing into free space, a desktop and login screen, the timezone picker and the package search](docs/demo.gif)
-
-**It erases the whole disk you pick**, unless you install into its free space, next to Windows or another system (see [Next to Windows](#next-to-windows)).
-
 Status: early. Tested in virtual machines and on one laptop.
 
 ## What you need
 
-- A 64-bit PC that boots in UEFI mode
+- An x86-64 (AMD64) PC with 64-bit UEFI firmware
+- At least 2 GiB of RAM and a 20 GiB target disk (40 GiB for a desktop)
 - A USB stick with the [Gentoo minimal install ISO](https://www.gentoo.org/downloads/)
 - Internet: Ethernet, or Wi-Fi with WPA2
+- A root shell on the live system
 
 ## Install
 
+> [!WARNING]
+> A whole-disk install erases everything on the disk you choose. To keep existing partitions, follow [Next to Windows](#next-to-windows) and select **Free space on the disk**. For a first install, use a virtual machine or a spare disk.
+
 1. Boot the USB stick in UEFI mode.
 2. Connect to the internet. Ethernet works on its own. For Wi-Fi, run `nmtui`.
-3. Download and start the installer:
+3. Download the installer. To try the menus and print the planned commands without partitioning the disk, run it with `--dry-run`.
 
    ```sh
    git clone https://github.com/w0x7y/gentooinstall
    cd gentooinstall
-   ./gentooinstall
+   ./gentooinstall --dry-run
    ```
 
-4. Go through the menu: arrows move, Space selects, Enter confirms, Esc goes back. Every setting marked `[!]` needs an answer. Then start the install.
-5. When it's done, remove the USB stick and reboot. `first-steps.txt` in your home folder says what to do next. If you kept Secure Boot on, note the code the last screen shows: you type it once at the first start, on a blue MokManager screen.
+4. When you're ready to install, run `./gentooinstall` from the same folder. Use the arrow keys to move, Space to select, Enter to confirm, and Esc to go back. Answer every setting marked `[!]`. Review the partition layout and type the target disk name to confirm.
+5. After the installer prepares the target disk, **Compile preview** shows which packages Portage can install as binaries and which it will build from source, with reasons. You can change package settings and check the plan again before installing the packages. A dry run skips this step.
+6. At **Install complete**, choose **Reboot** and remove the USB stick as the machine restarts. If you kept Secure Boot on, write down the code from the install summary and enter it at the first boot, on the blue MokManager screen. After you log in, open `first-steps.txt` in your home folder.
+
+![Installer menus for keyboard shortcuts, free-space installation, desktop and login choices, timezone selection, and package search](docs/demo.gif)
 
 ## What you can choose
 
 - The whole disk, or its free space beside another system
 - OpenRC or systemd
-- ext4, xfs or btrfs, with optional disk encryption, and on ext4 or xfs /home on a partition of its own. On btrfs, every update starts with a snapshot you can roll back to with `rollback`
-- Swap in compressed RAM, a swap file, or a swap file big enough to hibernate
+- ext4, xfs or btrfs with optional LUKS encryption. ext4 and xfs also support a separate `/home` partition
+- Swap in compressed RAM, a swap file, or a swap file big enough to hibernate. Hibernation requires Secure Boot to be off
 - systemd-boot, GRUB or Limine
-- Keep Secure Boot on (with systemd-boot), or turn it off
+- LUKS encryption requires systemd-boot or Limine. Keeping Secure Boot on requires systemd-boot
 - A desktop: KDE Plasma, GNOME, Xfce, Cinnamon or Budgie
 - Or a window manager: i3, Sway, Hyprland, niri, MangoWM, dwm or dwl
 - Or no desktop at all
@@ -52,19 +56,21 @@ Budgie, Hyprland, niri and MangoWM come from community overlays that Gentoo does
 
 ## Next to Windows
 
-1. In Windows, open Disk Management and shrink its partition to leave at least 22,000 MB free (42,000 MB with a desktop).
-2. If Windows uses BitLocker or device encryption, set **Secure Boot** to **Keep it on** in the installer. Turning Secure Boot off makes Windows ask for its recovery key; if you do, save the key first (https://aka.ms/myrecoverykey).
-3. In the installer, set **Install to** to **Free space on the disk**. Nothing else on the disk is changed.
+1. If Windows uses BitLocker or device encryption, [find and save your recovery key](https://aka.ms/myrecoverykey) before starting. Changes to how Windows boots can trigger recovery even with Secure Boot on.
+2. In Windows Disk Management, shrink the Windows partition on a GPT disk. Leave one contiguous block of at least 22,000 MB of unallocated space, or 42,000 MB for a desktop. Allow extra space for a separate `/home` partition (at least 10 GiB more) or hibernation (at least as much extra space as RAM).
+3. In the installer, set **Install to** to **Free space on the disk**. The installer adds its own partitions, including a separate EFI system partition, and creates a UEFI boot entry for Gentoo. It preserves existing partitions. If Secure Boot is already on, select **Keep it on** with systemd-boot to keep using it.
 
-Windows then appears in the boot menu, and the clock stays right in both systems. With BitLocker, start Windows from the firmware boot menu instead (F12, F11 or Esc at power-on), or it asks for the recovery key each time.
+Windows appears in the Gentoo boot menu, and the installer sets the hardware clock to local time for both systems. With BitLocker, choose **Windows Boot Manager** from the firmware boot menu (often F12, F11 or Esc at power-on) to reduce the chance of a recovery prompt.
 
 ## If something goes wrong
 
 When a step fails, you can retry it, read the log, or open a shell to fix things.
 
-If you stop the install or reboot, run the installer again with `--resume` and it continues where it stopped. After a reboot, connect and download it again first (steps 2 and 3).
+After the installer saves its state and settings to the target disk, `./gentooinstall --resume` starts at the first unfinished step. An interruption during early partitioning or formatting can happen before the installer saves that state. If you rebooted, boot the live USB, reconnect to the internet, and clone the repository again before running `--resume`.
 
-If the installed system stops starting later, start the USB stick, download the installer again, and run `./gentooinstall --rescue`. It unlocks and mounts the system and opens a shell in it; on btrfs, `rollback` there undoes an update.
+If the installed system stops booting, boot the live USB, download the installer again, and run `./gentooinstall --rescue`. It unlocks and mounts the system and opens a shell in it.
+
+On btrfs, the installer sets up a hook that snapshots the root filesystem after `emerge --sync`. The snapshot excludes `/home`. In the installed system or the rescue shell, run `rollback` as root to list snapshots. Run `rollback NAME` to use the selected snapshot on the next boot.
 
 Everything it runs is logged in `/tmp/gentooinstall/`, and copied to `/var/log/gentooinstall/` on the new system. Passwords never appear in the logs.
 
@@ -81,7 +87,7 @@ Please report problems here, not to Gentoo.
 
 | Option | What it does |
 |---|---|
-| `--resume` | Continue a stopped install |
+| `--resume` | Continue an install from the state saved on the target disk |
 | `--rescue` | Unlock and mount an installed system and open a shell in it, to fix it or roll back |
 | `--dry-run` | Ask the questions, then only print what it would do |
 | `--explain` | Explain each step as it runs |
@@ -91,12 +97,14 @@ Please report problems here, not to Gentoo.
 
 ## Development
 
-Contributions are welcome, including ones made with AI help; see [CONTRIBUTING.md](CONTRIBUTING.md). `SPEC.md` describes what the installer does, and `ARCHITECTURE.md` how the code fits together. Tests never run as root or change your system:
+Contributions are welcome, including ones made with AI help. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to get started, [SPEC.md](SPEC.md) for what the installer does, and [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together.
 
 ```sh
 tests/bootstrap.sh   # once: downloads shellcheck and bats
-tests/run.sh         # runs every test
+tests/run.sh         # runs ShellCheck and Bats
 ```
+
+The separate [QEMU VM test suite](tests/vm/README.md) runs a full install and boots the installed system.
 
 ## License
 
